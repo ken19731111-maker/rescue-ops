@@ -49,7 +49,7 @@ const supabase = createClient(supabaseUrl, supabaseKey);
 //   RescueOps（rescue-ops.netlify.app）を追加すれば同じタグが使える。
 // ※ 楽天はサイトごとにIDが変わる場合がある。RescueOpsを追加登録して発行されたIDが
 //   Nekonote用と異なる場合は、RAKUTEN_AFFILIATE_ID を差し替えること。
-const AMAZON_TAG = "nekonote09e-22";
+const AMAZON_TAG = "nyanbox-22";
 const RAKUTEN_AFFILIATE_ID = "59d50cc1.68a28374";
 const amazonSearchUrl = (kw: string) =>
   `https://www.amazon.co.jp/s?k=${encodeURIComponent(kw.trim() || "キャットフード")}&tag=${AMAZON_TAG}`;
@@ -57,6 +57,659 @@ const rakutenSearchUrl = (kw: string) => {
   const pc = `https://search.rakuten.co.jp/search/mall/${encodeURIComponent(kw.trim() || "キャットフード")}/`;
   return `https://hb.afl.rakuten.co.jp/hgc/${RAKUTEN_AFFILIATE_ID}/?pc=${encodeURIComponent(pc)}&m=${encodeURIComponent(pc)}`;
 };
+
+// 自治体の保護猫支援制度データ（2026-12-06調査・出典は各自治体公式ページ）
+// 定期巡回で subsidies.csv を更新したら、この配列も差し替える。
+const SUBSIDY_DATA: { p: string; c: string; n: string | null; t: string; s: string; d: string; u: string }[] = [
+ {
+  "p": "北海道",
+  "c": "北海道",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "青森県",
+  "c": "青森県",
+  "n": "青森県地域猫活動支援",
+  "t": "団体",
+  "s": "活動団体が管理する猫の不妊去勢手術を無料で実施・地域住民および活動団体を対象とした説明会の開催",
+  "d": "県内一円（中核市である青森市・八戸市を除く）・2世帯以上の地域住民で構成される活動団体・地域住民の理解が得られていること・青森県動物愛護センターへ申請",
+  "u": "https://www.pref.aomori.lg.jp/soshiki/kenko/hoken/files/tiikineko_yoryo.pdf"
+ },
+ {
+  "p": "岩手県",
+  "c": "岩手県",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "宮城県",
+  "c": "宮城県",
+  "n": "飼い主のいない猫の不妊去勢事業（宮城県獣医師会助成への県補助）",
+  "t": "両方",
+  "s": "（公社）宮城県獣医師会会員病院での不妊去勢手術費助成 オス6,000円/頭・メス12,000円/頭（宮城県がこの制度に一部補助）",
+  "d": "受付期間 令和8年4月1日～令和9年2月11日・対象は県内（仙台市を除く）に生息する飼い主のいない猫・予算上限に達し次第終了・申請先は宮城県獣医師会会員動物病院",
+  "u": "https://www.pref.miyagi.jp/soshiki/shoku-k/doubutuaigo-new.html"
+ },
+ {
+  "p": "秋田県",
+  "c": "秋田県",
+  "n": "秋田県ガバメントクラウドファンディング「動物も人も笑顔のまちへ」による手術費補助（認定NPO法人いぬ・ねこネットワーク秋田実施）",
+  "t": "両方",
+  "s": "寄附金を原資にNPOが実施：TNR手術補助 オス6,000円・メス12,000円／保護主医療費補助（不妊手術）オス6,000円・メス10,000円／野良猫助成金 オス2,000円・メス4,000円（いずれも補助額が手術費を下回る場合は実費補助・TNRは耳カット必須）",
+  "d": "秋田県と認定NPO法人いぬ・ねこネットワーク秋田の協働GCFプロジェクト・2025年6月から事業実施・補助の実施主体は同NPO",
+  "u": "https://www.furusato-tax.jp/gcf/4212"
+ },
+ {
+  "p": "山形県",
+  "c": "山形県",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "福島県",
+  "c": "福島県",
+  "n": "福島県地域猫活動支援事業",
+  "t": "団体",
+  "s": "不妊去勢手術および耳カットを無料で実施（動物愛護センターでのみ）・猫捕獲器の貸出し・勉強会への職員派遣・チラシひな形の提供",
+  "d": "県内一円（中核市を除く）・2世帯以上の住民で構成される活動団体・支援期間は1団体あたり最長5年間（期間満了後は再申請可）・事前相談のうえ動物愛護センターへ申請",
+  "u": "https://www.pref.fukushima.lg.jp/sec/21620a/chiiki-neko.html"
+ },
+ {
+  "p": "茨城県",
+  "c": "茨城県",
+  "n": "茨城県地域猫活動推進事業",
+  "t": "団体",
+  "s": "不妊去勢手術の手術補助券を交付 オス7,000円・メス10,000円（手術費が補助額を超える場合の差額はグループ負担）・猫捕獲器の貸与・県職員による助言",
+  "d": "対象は地域猫活動グループ（2世帯以上の地域住民を含むこと）・申請は市町村を通じて県へ・令和8年度受付は第1期4月15日～4月30日（1,200枚）／第2期7月1日～7月31日（500枚）／第3期11月2日～11月30日（200枚）・補助券の有効期限は令和9年3月31日",
+  "u": "https://www.pref.ibaraki.jp/hokenfukushi/seiei/kankyo/seiei/doubutu/documents/r8_neko_yoryo.pdf"
+ },
+ {
+  "p": "栃木県",
+  "c": "栃木県",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "群馬県",
+  "c": "群馬県",
+  "n": "群馬県飼い主のいない猫対策支援事業",
+  "t": "団体",
+  "s": "県獣医師会会員動物病院での不妊去勢手術にかかった費用の全額を群馬県が助成・登録地域への猫捕獲器の貸出し・地域猫活動のコーディネート支援・普及啓発",
+  "d": "県へ申請登録した地域に限る・地域で地域猫活動に取り組む団体等が対象・問い合わせは群馬県食品・生活衛生課",
+  "u": "https://www.pref.gunma.jp/site/gunmakouhou/15962.html"
+ },
+ {
+  "p": "埼玉県",
+  "c": "埼玉県",
+  "n": "彩の国動物愛護推進員活動補助事業補助金",
+  "t": "個人",
+  "s": "飼い主のいない猫の不妊・去勢手術費を1頭につき5,000円補助（雌雄同額）",
+  "d": "対象は県知事が委嘱する彩の国動物愛護推進員・対象猫は県内（さいたま市・川越市・川口市・越谷市を除く）に生息する飼い主のいない猫・令和8年度の応募期間は案内到着～令和9年2月1日・交付決定前の手術は対象外・耳のV字カット必須",
+  "u": "https://www.pref.saitama.lg.jp/a0706/suisinninn-hojo.html"
+ },
+ {
+  "p": "埼玉県",
+  "c": "埼玉県",
+  "n": "埼玉県地域猫活動推進事業費補助金",
+  "t": "団体",
+  "s": "市町村経由の間接補助：モデル地区での地域猫活動経費（捕獲費・不妊去勢費・病院搬送費・飼料費・トイレ施設整備費・啓発費・保険費等）を補助率10/10で補助・1モデル地区あたり毎年度40万円以内",
+  "d": "交付対象はモデル地区で自治会・動物愛護団体等へ補助する市町村（政令指定都市・中核市を除く）・県がモデル地区を指定・補助対象期間は3年以内（知事が必要と認めた場合は延長可）",
+  "u": "https://www.pref.saitama.lg.jp/documents/210493/tiikinekokatudousuisinnjigyouhihojyokinnkouhuyoukou.pdf"
+ },
+ {
+  "p": "埼玉県",
+  "c": "埼玉県",
+  "n": "埼玉県飼い主のいない猫の不妊・去勢手術推進事業補助金",
+  "t": "個人",
+  "s": "市町村経由の間接補助：飼い主のいない猫の不妊・去勢手術費を1頭につき5,000円補助（不妊・去勢とも同額）・1補助事業者あたり毎年度40万円以内",
+  "d": "交付対象は市町村内に生息する飼い主のいない猫に手術を施す個人へ補助する市町村（保健所設置市を除く）・補助対象期間は3年以内（知事が必要と認めた場合は延長可）",
+  "u": "https://www.pref.saitama.lg.jp/documents/210493/kainushinoinainekonohuninnkyoseisyujyutusuisinnjigyouhojyokinnkouhujigyou.pdf"
+ },
+ {
+  "p": "千葉県",
+  "c": "千葉県",
+  "n": "千葉県飼い主のいない猫の不妊・去勢手術等推進事業",
+  "t": "両方",
+  "s": "市町村が実施する飼い主のいない猫の不妊・去勢手術等の取組に係る経費を県が助成（実際の申請窓口は市町村）・令和6年度は15市町から補助金の交付申請があった",
+  "d": "令和元年度から実施・交付対象は事業を実施する市町村（県民は市町村の制度を通じて利用）",
+  "u": "https://www.pref.chiba.lg.jp/kenfuku/kenkoufukushi/documents/eisi2.pdf"
+ },
+ {
+  "p": "東京都",
+  "c": "東京都",
+  "n": "保健医療政策区市町村包括補助事業（飼い主のいない猫対策）・飼い主のいない猫との共生支援事業",
+  "t": "両方",
+  "s": "区市町村が主体的に実施する飼い主のいない猫対策事業に対して事業費の1/2を都が補助（補助上限あり）・併せて都動物愛護相談センターが普及啓発資材の提供・講習会への講師派遣・不妊去勢手術の実施等の技術的支援を行う",
+  "d": "対象は区市町村（実際の助成の申請・利用は区市町村の窓口）・包括補助事業は平成19年度から実施・共生支援事業は平成17年5月から実施",
+  "u": "https://www.hokeniryo.metro.tokyo.lg.jp/documents/d/hokeniryo/r7_1_sinngikai_gjiroku"
+ },
+ {
+  "p": "神奈川県",
+  "c": "神奈川県",
+  "n": "神奈川県飼い主のいない猫の避妊又は去勢手術支援事業",
+  "t": "団体",
+  "s": "県動物愛護センターまたは県委託先動物病院での避妊・去勢手術を無償で支援（搬送・手術に係る費用請求なし）・捕獲檻の貸出しあり",
+  "d": "県内（横浜市・川崎市・相模原市・横須賀市を除く）に生息する飼い主のいない猫（概ね6か月齢以上）・支援対象は目的を共有する2名以上のグループ・申請受付は支援希望年度の原則4月～2月・事前に管轄の保健福祉事務所等へ相談",
+  "u": "https://www.pref.kanagawa.jp/osirase/1594/awc/ownerless-cat/index.html"
+ },
+ {
+  "p": "新潟県",
+  "c": "新潟県",
+  "n": "所有者のいない猫の不妊去勢手術補助金",
+  "t": "両方",
+  "s": "飼い主のいない猫の不妊去勢手術費を補助。1頭あたりオス5,000円・メス10,000円（手術費用が補助額に満たない場合は手術費用）",
+  "d": "新潟市を除く県内在住の個人・団体が対象。事前に保健所（地域振興局）へ実施申請し承認を受けること。承認後2か月以内に協力動物病院で手術。申請期間は令和8年4月1日～令和9年3月31日、予算額（250万円）に達した時点で終了。耳のV字カット実施",
+  "u": "https://www.pref.niigata.lg.jp/uploaded/attachment/489632.pdf"
+ },
+ {
+  "p": "富山県",
+  "c": "富山県",
+  "n": "富山県所有者のいない猫の不妊去勢手術推進事業補助金（所有者不明猫繁殖制限事業・地域猫活動推進事業）",
+  "t": "両方",
+  "s": "所有者のいない猫の不妊・去勢手術費を補助。1頭につき最大10,000円（メス・オスとも。手術費用が10,000円未満の場合は手術費用全額）",
+  "d": "富山市を除く県内に生息する所有者のいない猫が対象。事前に県生活衛生課へ事前相談が必要。交付決定前の手術は対象外。手術時に片耳のV字カット実施。実績報告は手術終了後1か月以内または年度末の早い方まで",
+  "u": "https://www.pref.toyama.jp/documents/12065/r8hojyo_nagare.pdf"
+ },
+ {
+  "p": "石川県",
+  "c": "石川県",
+  "n": "いしかわ動物愛護基金を活用した飼い主のいない猫の不妊去勢手術助成",
+  "t": "両方",
+  "s": "市町と連携して飼い主のいない猫の不妊去勢手術費用を助成。本基金からの助成は最大3,000円/頭（市町の助成額の内数として活用される場合がある）",
+  "d": "令和8年10月1日～助成開始。原則として市町の窓口・制度を通して利用するため、対象地域の市町へ確認が必要",
+  "u": "https://www.pref.ishikawa.lg.jp/yakuji/doubutsu/ishikawadoubutsuaigokikin_jigyou.html"
+ },
+ {
+  "p": "福井県",
+  "c": "福井県",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "山梨県",
+  "c": "山梨県",
+  "n": "猫の不妊・去勢手術助成事業（人と動物の共生社会推進事業）",
+  "t": "両方",
+  "s": "県が市町村の助成事業へ補助し、市町村を通じて手術費の実費を助成。1匹あたり上限は不妊手術15,000円・去勢手術10,000円、飼い主のいない猫は1,000円加算（一部の市町村では補助額が異なる場合あり）",
+  "d": "原則として飼い主のいない猫が対象（飼い猫は多頭飼育等で周辺環境が損なわれる場合等に限る）。申請窓口は各市町村役場で期間・方法は市町村により異なる。手術前に市町村へ相談すること。耳カット等の条件がある場合あり",
+  "u": "https://www.pref.yamanashi.jp/eisei-ykm/hitotodoubutu_jigyo.html"
+ },
+ {
+  "p": "長野県",
+  "c": "長野県",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "岐阜県",
+  "c": "岐阜県",
+  "n": "岐阜県地域猫活動支援事業",
+  "t": "団体",
+  "s": "地域猫活動を行う団体（自治会等）に対し、県動物愛護センターまたは県指定動物病院（東濃圏域）で不妊去勢手術を無料で実施。その他、合意形成の説明・啓発資料提供、猫保護器の貸出し",
+  "d": "岐阜市を除く。活動計画書・猫台帳等を管轄保健所へ届出し受理されることが必要。手術を申請できる期間は計画書受理後最長1年間。捕獲・搬送・元の場所に戻す作業は団体が実施。耳先V字カット実施",
+  "u": "https://www.pref.gifu.lg.jp/page/14249.html"
+ },
+ {
+  "p": "静岡県",
+  "c": "静岡県",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "愛知県",
+  "c": "愛知県",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "三重県",
+  "c": "三重県",
+  "n": "令和8年度さくらねこ不妊協働事業",
+  "t": "団体",
+  "s": "公益財団法人どうぶつ基金と連携し、飼い主のいない猫の無料不妊手術等を実施（不妊・去勢手術、さくら耳カット、三種混合ワクチン接種、ノミ・ダニ駆除等）。令和8年度は県動物愛護推進センター「あすまいる」で約100匹を予定",
+  "d": "令和8年10月7日に実施。あらかじめ保健所で相談を受けた地域が対象で、対象地域と対象猫を事前に決めて実施する事業のため、個人が随時申し込める制度ではない",
+  "u": "https://www.pref.mie.lg.jp/TOPICS/m0014700308.htm"
+ },
+ {
+  "p": "滋賀県",
+  "c": "滋賀県",
+  "n": "地域猫活動補助金",
+  "t": "団体",
+  "s": "県内（大津市を除く）の自治会が行う地域猫活動に補助金を交付。1自治会あたり上限20万円。対象経費は手術経費、飼養管理経費（給餌・トイレ資材、清掃用具等）、その他経費（搬送費用等）。ただし飼養管理経費とその他経費は合算で手術1頭につき上限1,000円",
+  "d": "自治会が主体の活動が対象（住民グループ向けには別制度「飼い主のいない猫対策に係る活動補助金」あり）。申請前に滋賀県動物保護管理センターへ相談が必要。交付申請書の提出期限は令和9年1月31日",
+  "u": "https://www.pref.shiga.lg.jp/el00/23897.html"
+ },
+ {
+  "p": "京都府",
+  "c": "京都府",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "大阪府",
+  "c": "大阪府",
+  "n": "所有者のいない猫対策支援事業（大阪府動物愛護管理基金）",
+  "t": "団体",
+  "s": "地域ぐるみで所有者のいない猫対策に取り組む場合、府が猫の不妊去勢手術や引取り飼養に必要な措置を動物病院（大阪府獣医師会会員病院）へ委託して実施。あわせて捕獲や一時飼養、環境被害防止対策に必要な物品を支給または貸与",
+  "d": "自治会などの地域団体等が市町村の担当窓口を通して府へ申込み、府が事業実施地域を決定する",
+  "u": "https://www.pref.osaka.lg.jp/o120200/doaicenter/doaicenter/kikintorikumi.html"
+ },
+ {
+  "p": "兵庫県",
+  "c": "兵庫県",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "奈良県",
+  "c": "奈良県",
+  "n": "奈良県地域猫対策支援事業",
+  "t": "団体",
+  "s": "地域住民が主体となって実施する地域猫対策に対し、県が猫の不妊去勢手術を行うための無料手術券を交付するほか、手術費用の負担や捕獲器の貸与等の支援を行う",
+  "d": "地域住民等で構成される地域猫対策グループ（複数世帯以上の地域住民の参加が条件）が対象。市町村を通じて奈良県へ事業申請が必要。年度内の予算が無くなり次第終了（葛城市公式ページで県事業として案内）",
+  "u": "https://www.city.katsuragi.nara.jp/kurashi_tetsuzuki/gomi_kankyo/2/9627.html"
+ },
+ {
+  "p": "和歌山県",
+  "c": "和歌山県",
+  "n": "地域猫対策の認定と県からの支援（不妊去勢手術無料手術券の交付）",
+  "t": "団体",
+  "s": "保健所長の認定を受けた地域猫対策活動に対し、不妊去勢手術にかかる無料手術券を交付（不妊手術と耳先V字カット、指定動物病院に限る。県議会記録では動物病院実施の単価はメス25,000円・オス15,000円で全額県費助成）。標章・腕章の交付、捕獲おりの貸出し等もあり",
+  "d": "県条例の基準に基づく認定が必要。周辺住民・自治会等への説明、対象猫の特定・個体識別、全頭への手術実施予定などが条件。事前に保健所へ相談。手術券は年度ごとの県予算の範囲内",
+  "u": "https://www.pref.wakayama.lg.jp/prefg/130500/kenkou/kenkou/eisei/neighbourhood_cats.html"
+ },
+ {
+  "p": "鳥取県",
+  "c": "鳥取県",
+  "n": "TNR等活動支援補助金（鳥取県飼い主のいない猫不妊去勢手術に係る活動支援補助金）",
+  "t": "両方",
+  "s": "飼い主のいない猫の不妊去勢手術に伴う活動費（餌・消耗品・ガソリン代等、手術費除く）を1頭につき2,000円補助。上限は個人60,000円、団体200,000円",
+  "d": "申請期間は事業実施年度の11月1日～2月28日。県内（鳥取市を除く）で5頭以上に手術を受けさせた個人・団体が対象。各年度1回まで",
+  "u": "https://www.pref.tottori.lg.jp/325658.htm"
+ },
+ {
+  "p": "島根県",
+  "c": "島根県",
+  "n": "島根県猫の繁殖抑制支援モデル事業（令和8年度猫の不妊・去勢手術費用の一部助成）",
+  "t": "個人",
+  "s": "飼い主のいない猫の不妊去勢手術費を助成。メス10,000円、オス5,000円（手術費が上限）",
+  "d": "申込期間は令和8年9月1日～9月30日、手術期間は令和8年10月中旬～令和9年3月31日。県内在住の個人が対象、1名につき3匹まで、耳のV字カット実施、申込多数の場合は抽選",
+  "u": "https://www.pref.shimane.lg.jp/infra/nature/animal/animal_protection/neko_josei.html"
+ },
+ {
+  "p": "岡山県",
+  "c": "岡山県",
+  "n": "岡山県地域猫活動支援事業",
+  "t": "団体",
+  "s": "動物愛護センターが地域猫活動における不妊去勢手術を実施（支援期間は承認日から2年間、手術頭数30頭で完了）するほか、専門知識・啓発資材を提供",
+  "d": "岡山市・倉敷市を除く県内が対象。同一世帯でない3名以上で構成され活動責任者を置く団体が実施計画の承認を受ける必要あり。新規申請受付中（事前相談が必要）",
+  "u": "https://www.pref.okayama.lg.jp/page/583790.html"
+ },
+ {
+  "p": "広島県",
+  "c": "広島県",
+  "n": "地域猫活動に係る不妊去勢手術実施制度（無料）",
+  "t": "団体",
+  "s": "承認を受けた地域猫活動の猫の不妊去勢手術を無料で実施。動物病院実施分は令和8年度500頭（獣医師会への委託）、動物愛護センターでも実施",
+  "d": "広島市・呉市・福山市を除く県内が対象。町内会・自治会等が地域猫活動協力要請と手術協力申請を行い承認を受ける必要あり。500頭に達し次第終了",
+  "u": "https://www.pref.hiroshima.lg.jp/site/apc/tiikinekokatudou3.html"
+ },
+ {
+  "p": "山口県",
+  "c": "山口県",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "徳島県",
+  "c": "徳島県",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "香川県",
+  "c": "香川県",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "愛媛県",
+  "c": "愛媛県",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "高知県",
+  "c": "高知県",
+  "n": "高知県地域猫不妊去勢手術推進事業費補助金",
+  "t": "団体",
+  "s": "市町村が地域猫活動団体を支援する不妊去勢手術助成事業に対し県が補助。補助率は対象経費の1/2以内、上限はメス6,000円/頭、オス4,000円/頭",
+  "d": "直接の交付対象は、不妊去勢手術への助成を含む地域猫活動補助制度を有する市町村（高知市を除く県内）。団体・個人は市町村制度を通じて利用",
+  "u": "https://www.pref.kochi.lg.jp/doc/2025032700153/"
+ },
+ {
+  "p": "福岡県",
+  "c": "福岡県",
+  "n": "地域猫活動支援事業（地域猫活動を導入する市町村への不妊去勢手術費用助成）",
+  "t": "団体",
+  "s": "地域猫活動を導入する市町村に対し不妊去勢手術費用を助成。補助率1/2、補助上限はオス1頭当たり8,000円、メス1頭当たり13,000円",
+  "d": "福岡市・北九州市・久留米市を除く市町村が対象。団体・個人は各市町村の制度を通じて利用",
+  "u": "https://www.pref.fukuoka.lg.jp/uploaded/attachment/201440.pdf"
+ },
+ {
+  "p": "佐賀県",
+  "c": "佐賀県",
+  "n": "地域猫活動への助成（市町に対する助成）",
+  "t": "団体",
+  "s": "県が市町に対し地域猫活動への助成を行っている（金額等の詳細は公式ページに記載なし）。市町が独自に行う不妊去勢助成と併せて案内",
+  "d": "対象や金額は市町により異なるため、お住まいの市町へ問い合わせることとされている",
+  "u": "https://www.pref.saga.lg.jp/kiji00364236/index.html"
+ },
+ {
+  "p": "長崎県",
+  "c": "長崎県",
+  "n": "地域猫活動への不妊去勢手術費用助成",
+  "t": "団体",
+  "s": "地域猫活動を支援するため、条件を満たす場合に野良猫の不妊去勢手術の費用を助成（金額は公式ページに記載なし）",
+  "d": "飼い主のいない猫を把握・管理すること、給餌だけでなく糞尿管理を行うこと、周辺住民の理解が得られていることが条件。県の保健所へ相談",
+  "u": "https://www.pref.nagasaki.jp/bunrui/kurashi-kankyo/doubutsuaigo-pet/kyokenbyoyobo-dobutsuaigo/dobutsuaigo-kennan/doubutuaigo-dobutsuaigo-kennan/body.html"
+ },
+ {
+  "p": "熊本県",
+  "c": "熊本県",
+  "n": "地域猫活動支援補助金",
+  "t": "団体",
+  "s": "地域猫活動の管理費（手術費除く）・啓発費・会合費等を補助。事業箇所1か所につき上限300,000円、実績に応じて交付",
+  "d": "令和8年度募集期間は2026年5月8日～7月31日。熊本市を除く県内の町内会・自治会等が対象、所管保健所への事前申請が必要",
+  "u": "https://www.pref.kumamoto.jp/uploaded/attachment/264377.pdf"
+ },
+ {
+  "p": "熊本県",
+  "c": "熊本県",
+  "n": "飼い主のいない猫の避妊去勢手術支援事業",
+  "t": "団体",
+  "s": "熊本県動物愛護センターにおける飼い主のいない猫の避妊去勢手術を無料で実施",
+  "d": "熊本市を除く県内が対象。2人以上の成人による活動組織・グループ（同一世帯のみは除く）が対象、原則1組織につき10頭まで。所管保健所への事前の依頼書類提出が必要",
+  "u": "https://www.pref.kumamoto.jp/soshiki/217/204196.html"
+ },
+ {
+  "p": "大分県",
+  "c": "大分県",
+  "n": "大分県猫不妊・去勢手術助成事業／おおいたさくら猫プロジェクト",
+  "t": "団体",
+  "s": "県内市町村が実施する不妊・去勢手術の補助金に対し県が一部費用を負担。また、おおいた動物愛護センター等が飼い主のいない猫への不妊・去勢手術を無償で行うプロジェクトを実施",
+  "d": "詳細はお住まいの市町村へ問い合わせ。さくら猫プロジェクトは市町村・ボランティア・県獣医師会等と協同で実施",
+  "u": "https://www.pref.oita.jp/site/doubutuaigo/community-cats.html"
+ },
+ {
+  "p": "宮崎県",
+  "c": "宮崎県",
+  "n": "飼い主のいない猫適正管理事業（不妊去勢手術券）",
+  "t": "個人",
+  "s": "協力動物病院での不妊去勢手術に使える手術券を交付。県から病院へ支払う手術代はオス10,000円/頭、メス15,000円/頭（差額が出る場合は利用者負担）",
+  "d": "宮崎市在住者・宮崎市内で捕獲された猫は対象外。保健所等で手術券を申込み（先着順、発券上限に達し次第終了）、手術券1枚につき上限3頭まで",
+  "u": "https://www.pref.miyazaki.lg.jp/eiseikanri/press/2026/11/20260929103832.html"
+ },
+ {
+  "p": "鹿児島県",
+  "c": "鹿児島県",
+  "n": "鹿児島県地域猫活動等事業",
+  "t": "団体",
+  "s": "地域猫活動：手術経費は補助率1/2以内で1団体上限80,000円（オス上限10,000円/頭、メス上限20,000円/頭）、飼養管理経費は10/10で1団体上限30,000円。飼い主のいない猫の譲渡活動の飼養管理経費も10/10で上限30,000円",
+  "d": "令和8年度申請期間は2026年4月1日～5月11日（募集終了）。手術助成・TNR事業が行われていない市町村で活動する団体等が対象など要件あり、選定委員会で審査",
+  "u": "https://www.pref.kagoshima.jp/ae09/tiikinekokoubo.html"
+ },
+ {
+  "p": "沖縄県",
+  "c": "沖縄県",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "埼玉県",
+  "c": "鴻巣市",
+  "n": "さくらねこ無料不妊手術チケット（行政枠）交付",
+  "t": "個人",
+  "s": "どうぶつ基金が不妊手術・ワクチン・ノミ駆除薬の費用を全額負担する無料チケットを市が交付",
+  "d": "市に住民登録があり市内の飼い主のいない猫で地域猫活動を行う者が対象。使用月の前々月20日から末日までに環境課へ申請。チケットは交付月の月末まで有効で協力病院でのみ利用可",
+  "u": "https://www.city.kounosu.saitama.jp/page/22125.html"
+ },
+ {
+  "p": "青森県",
+  "c": "黒石市",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "静岡県",
+  "c": "沼津市",
+  "n": "飼い主のいない猫不妊去勢手術費補助金",
+  "t": "両方",
+  "s": "手術費の4分の3以内で不妊（メス）上限9,000円・去勢（オス）上限4,000円。補助金は市から動物病院へ直接支払い",
+  "d": "申請者は市内に住所のある個人または市内に所在する団体。手術前に猫の写真を添えて環境政策課窓口へ申請し、市と協定を締結した動物病院で実施。受付後30日または3月末日のいずれか早い日までに手術",
+  "u": "https://www.city.numazu.shizuoka.jp/kurashi/sumai/pet/kyosei/index.htm"
+ },
+ {
+  "p": "神奈川県",
+  "c": "相模原市",
+  "n": "相模原市野良猫等の不妊去勢手術助成金交付事業",
+  "t": "個人",
+  "s": "市内に生息する野良猫の不妊去勢手術費用を助成。上限はオス5,000円・メス8,000円",
+  "d": "申請は「人と猫との共生社会支援サポーター」登録者に限る。登録後の手術が対象で、手術後40日以内に申請。予算の範囲内",
+  "u": "https://www.city.sagamihara.kanagawa.jp/kosodate/kenko/1026628/pet/1007479.html"
+ },
+ {
+  "p": "神奈川県",
+  "c": "相模原市",
+  "n": "地域猫活動支援事業",
+  "t": "団体",
+  "s": "活動地区を登録すると手術実施動物病院の調整と手術費用の負担、捕獲ケージの貸出し、住民説明会の実施などの支援を受けられる",
+  "d": "活動メンバー3名以上、地域の理解、トイレ・餌管理などの地域ルールが必要",
+  "u": "https://www.city.sagamihara.kanagawa.jp/_res/projects/default_project/_page_/001/007/477/leaflet_2026.pdf"
+ },
+ {
+  "p": "群馬県",
+  "c": "前橋市",
+  "n": "猫の去勢・不妊手術費補助金",
+  "t": "個人",
+  "s": "去勢（オス）1匹上限3,000円・不妊（メス）1匹上限5,000円。1世帯15匹まで",
+  "d": "市内に住民登録があり居住する個人が対象。市内で飼育管理する猫（ペットショップ等から購入した猫を除く）または責任を持って世話する所有者不明の猫。受付は令和8年4月1日から令和9年3月15日まで、対象手術期間は令和8年3月1日から令和9年2月28日。電子申請可",
+  "u": "https://www.city.maebashi.gunma.jp/soshiki/kenko/eiseikensa/gyomu/1/1/2/4125.html"
+ },
+ {
+  "p": "東京都",
+  "c": "小平市",
+  "n": "飼い主のいない猫の不妊・去勢手術費補助金",
+  "t": "団体",
+  "s": "不妊手術1件上限15,000円・去勢手術1件上限10,000円。ワクチン接種と寄生虫駆除の費用も含む",
+  "d": "市に登録したボランティア団体が対象（同一世帯でない2人以上で構成など要件あり）。個人および飼い猫は対象外。耳カット等の処置が必須。予算の範囲内",
+  "u": "https://www.city.kodaira.tokyo.jp/kurashi/051/051317.html"
+ },
+ {
+  "p": "東京都",
+  "c": "小平市",
+  "n": "さくらねこ無料不妊手術事業（行政枠チケット配付）",
+  "t": "団体",
+  "s": "どうぶつ基金が費用を全額負担する無料不妊手術チケットを地域猫活動団体へ配付",
+  "d": "市に登録した地域猫活動団体が対象",
+  "u": "https://www.city.kodaira.tokyo.jp/kurashi/013/013702.html"
+ },
+ {
+  "p": "東京都",
+  "c": "町田市",
+  "n": "飼い主のいない猫の不妊・去勢手術補助金",
+  "t": "両方",
+  "s": "1頭につき不妊手術（メス）5,000円・去勢手術（オス）2,500円",
+  "d": "市内に住所を有する個人または団体。手術前に生活衛生課へ連絡して年度専用の申請書類を受け取り、市指定の動物病院で手術。受付期間は2026年4月1日から2027年3月31日まで（必着）、予算がなくなり次第終了。手術後に自身が飼う場合は対象外",
+  "u": "https://www.city.machida.tokyo.jp/iryo/hokenjo/pet/hojo/funinkyoseihojo.html"
+ },
+ {
+  "p": "宮城県",
+  "c": "仙台市",
+  "n": "飼い主のいない猫の不妊去勢手術への助成（仙台市獣医師会の事業への市の補助）",
+  "t": "個人",
+  "s": "助成額はオス6,000円・メス12,000円（仙台市獣医師会の助成事業、市が補助事業として継続支援）",
+  "d": "飼い主のいない猫が対象で飼い猫は対象外。事業協力動物病院への予約が必要。地域猫活動者向けに捕獲器・ケージの無料貸出し（2週間）もあり",
+  "u": "https://www.city.sendai.jp/dobutsu/tiikineko03.html"
+ },
+ {
+  "p": "愛知県",
+  "c": "安城市",
+  "n": "さくらねこ無料不妊手術事業（行政枠）",
+  "t": "団体",
+  "s": "どうぶつ基金が不妊手術・ワクチン・ノミ駆除の費用を全額負担する無料チケットを市内の活動団体へ配布",
+  "d": "市内に住所を有する者を含む3人以上で構成し市内に活動拠点があり市内でTNR・地域猫活動をするボランティア団体が対象。団体登録・チケット申請・結果報告の手続きが必要で、申請から配布まで1か月以上かかる",
+  "u": "https://www.city.anjo.aichi.jp/kurasu/pet/hikitorijyouto/neko/tnr-ticket.html"
+ },
+ {
+  "p": "岐阜県",
+  "c": "高山市",
+  "n": "さくらねこ無料不妊手術事業",
+  "t": "団体",
+  "s": "市がどうぶつ基金の事業に参加し、基金が不妊手術・ワクチン・ノミ駆除薬の費用を全額負担。地域猫活動を行うボランティア団体等と連携してTNRを実施",
+  "d": "地域猫活動を行うボランティア団体等との連携が前提",
+  "u": "https://www.city.takayama.lg.jp/kurashi/1000022/1000125/1016539.html"
+ },
+ {
+  "p": "島根県",
+  "c": "松江市",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "新潟県",
+  "c": "新発田市",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "東京都",
+  "c": "八王子市",
+  "n": "飼い主のいない猫（野良猫）の不妊去勢手術助成金",
+  "t": "両方",
+  "s": "不妊手術（メス）1匹12,000円・去勢手術（オス）1匹8,000円。手術に伴うワクチン接種・ノミダニ駆除費用も対象。予算額280万円",
+  "d": "市内在住の個人および市内で活動する団体が対象。令和8年4月1日以降に市内の動物病院で実施した手術が対象で、手術実施年度の翌年度4月7日までに申請。先着順で予算に達し次第終了",
+  "u": "https://www.city.hachioji.tokyo.jp/kurashi/hoken/007/001/001/p036942.html"
+ },
+ {
+  "p": "北海道",
+  "c": "札幌市",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "山口県",
+  "c": "下関市",
+  "n": "飼い主のいない猫と地域との共生事業",
+  "t": "両方",
+  "s": "令和8年度から市が不妊去勢手術を無料で実施。手術費用（堕胎・ノミダニ駆除等を含む）は市が全額負担し、年間約400頭に拡大",
+  "d": "申請は手術実施月の前月1日から10日まで、先着順。耳先V字カット必須。飼い主のいない猫は市内在住者が1年度に1世帯20頭まで、地域猫は届出団体の代表者が1団体40頭まで。一度に申請できるのは5頭まで",
+  "u": "https://www.city.shimonoseki.lg.jp/soshiki/52/1824.html"
+ },
+ {
+  "p": "神奈川県",
+  "c": "横浜市",
+  "n": "猫の不妊去勢手術及びマイクロチップ装着推進事業",
+  "t": "両方",
+  "s": "飼い主のいない猫の不妊去勢手術は1頭上限5,000円。飼い猫にする猫は不妊去勢手術とマイクロチップ装着で合計上限6,500円（手術5,000円＋マイクロチップ1,500円）。補助頭数は計約2,300頭",
+  "d": "対象者は市内に住所を有する個人または市内の自治会・町内会。対象施術期間は令和8年3月1日から令和9年2月28日、申請は施術した翌月15日が締切（月ごとに締切あり）。登録動物病院で施術し耳カットが条件。予算がなくなり次第終了",
+  "u": "https://www.city.yokohama.lg.jp/kurashi/sumai-kurashi/pet-dobutsu/aigo/hiyojosei/castration.html"
+ },
+ {
+  "p": "埼玉県",
+  "c": "横瀬町",
+  "n": "飼い主のいない猫の不妊・去勢手術推進事業補助金",
+  "t": "両方",
+  "s": "不妊手術1匹上限18,000円・去勢手術1匹上限10,000円。耳先カット費用も対象",
+  "d": "町内に住所を有する個人、町内に事業・活動拠点を有する団体または自治会等で町税の未納がない者。手術前に申請が必要で、秩父郡市内の動物病院で実施したものが対象",
+  "u": "https://www.town.yokoze.saitama.jp/kurashi/teate/60219"
+ },
+ {
+  "p": "埼玉県",
+  "c": "横瀬町",
+  "n": "横瀬町さくらねこ無料不妊手術事業（行政枠）",
+  "t": "団体",
+  "s": "どうぶつ基金が費用を全額負担する無料不妊手術チケットを交付",
+  "d": "町内で適切にTNR活動を行うことができる団体が対象。町へ地域猫活動団体の登録申請・承認後にチケット申請が可能で、術後の猫の管理について具体的な計画がある場合に交付。チケットには限りあり",
+  "u": "https://www.town.yokoze.saitama.jp/kurashi/teate/63785"
+ },
+ {
+  "p": "北海道",
+  "c": "利尻町",
+  "n": null,
+  "t": "",
+  "s": "",
+  "d": "",
+  "u": ""
+ },
+ {
+  "p": "東京都",
+  "c": "板橋区",
+  "n": "猫の譲渡・ＴＮＲに係る助成（登録猫ボランティア）",
+  "t": "両方（登録した個人・団体）",
+  "s": "去勢オス10,000円／不妊メス16,000円／マイクロチップ装着7,500円（各上限・実費まで）",
+  "d": "区の登録猫ボランティア登録が必要（説明会参加が条件）。手術後6か月以内に申請。要綱は令和10年3月31日まで",
+  "u": "https://d24envcrj5y7ii.cloudfront.net/_res/projects/default_project/_page_/001/015/687/5080401_nekojototnrjosei.pdf"
+ }
+];
 
 type ActivityLog = {
   id: string;
@@ -267,7 +920,7 @@ RescueOps は、保護動物団体の運営管理（活動・収支の記録、�
 第7条（準拠法）
 本規約は日本法に準拠します。`;
 
-const LEGAL_PRIVACY = `保護ねこ支援 RescuCat 運営事務局（以下「当運営」）は、当運営が提供する RescuCat / RescueOps / Nekonote / にゃんスタグラム（以下「本サービス群」）における利用者の個人情報の取り扱いについて、以下のとおり定めます。
+const LEGAL_PRIVACY = `保護ねこ支援 RescuCat 運営事務局（以下「当運営」）は、当運営が提供する RescuCat / RescueOps / にゃんボックス / にゃんスタグラム（以下「本サービス群」）における利用者の個人情報の取り扱いについて、以下のとおり定めます。
 
 1. 取得する情報
 アカウント情報（メールアドレス等）、団体情報（団体名・担当者名・連絡先・送付先住所）、ボランティア名簿情報（団体が登録する氏名・連絡先等）、応募・問い合わせ情報（氏名・メールアドレス・電話番号・住所・応募内容）、支援に関する情報（支援金額・対象の猫・決済の完了状況。クレジットカード番号等の決済情報は決済事業者 Stripe が処理し、当運営は保持しません）、アクセスログ等を取得します。
@@ -334,6 +987,10 @@ export default function Home() {
   const [newShiftRole, setNewShiftRole] = useState(SHIFT_ROLES[0]);
   const [newShiftNote, setNewShiftNote] = useState("");
   const [buyKeyword, setBuyKeyword] = useState("");
+  const [lineInviteCode, setLineInviteCode] = useState("");
+  const [lineInviteCopied, setLineInviteCopied] = useState(false);
+  const [subsidyPref, setSubsidyPref] = useState("");
+  const [subsidyCity, setSubsidyCity] = useState("");
   const [shiftCalendarMonth, setShiftCalendarMonth] = useState(() => {
     const t = new Date();
     return new Date(t.getFullYear(), t.getMonth(), 1);
@@ -385,14 +1042,24 @@ export default function Home() {
     if (cachedVolunteer) setVolunteerName(cachedVolunteer);
   }, []);
 
+  // 団体名の入力中は slug を生成しない。入力のたびに共有URLの表示が
+  // 変わる（＝再描画される）と、一部の Android の日本語入力で変換が
+  // 止まってしまうため（2026-12-04 すあま商會・平松さまからの報告）。
+  // slug は欄を離れた時に一度だけ生成する。登録時にも
+  // createOrgRegistration 側で slug 未設定時の生成があるため、
+  // blur が発火しなくても登録はできる。
   const handleOrgNameChange = (val: string) => {
     setRegOrgName(val);
-    if (!isSlugManuallyEdited) {
-      if (val.trim()) {
-        setRegOrgSlug(generateSlugFromOrgName(val));
-      } else {
-        setRegOrgSlug("");
-      }
+  };
+
+  const handleOrgNameBlur = () => {
+    if (isSlugManuallyEdited) return;
+    if (!regOrgName.trim()) {
+      setRegOrgSlug("");
+      return;
+    }
+    if (!regOrgSlug) {
+      setRegOrgSlug(generateSlugFromOrgName(regOrgName));
     }
   };
 
@@ -750,6 +1417,25 @@ export default function Home() {
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2500);
   };
+
+  const fetchLineInviteCode = async () => {
+    if (!userOrgId || isDemoMode) return;
+    const { data } = await supabase.rpc("line_my_invite_code");
+    const res = data as { ok?: boolean; code?: string } | null;
+    if (res && res.ok && res.code) setLineInviteCode(res.code);
+  };
+
+  const handleCopyLineInviteCode = () => {
+    if (!lineInviteCode) return;
+    navigator.clipboard.writeText(lineInviteCode);
+    setLineInviteCopied(true);
+    setTimeout(() => setLineInviteCopied(false), 2500);
+  };
+
+  useEffect(() => {
+    fetchLineInviteCode();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userOrgId]);
 
   const handleReceiptImageChange = async (file: File | null) => {
     if (!file) return;
@@ -2358,6 +3044,129 @@ className="w-24 h-24 mx-auto"
           </section>
         )}
 
+        {isAdmin && userOrgId && (
+          <section className={`rounded-2xl p-6 border shadow-sm print:hidden ${darkMode ? "bg-slate-900 border-slate-800" : "bg-white border-slate-100"}`}>
+            <h2 className="text-base font-bold mb-2 flex items-center gap-2">
+              <Building className="w-5 h-5 text-indigo-500" />
+              自治体の支援制度（参考情報）
+            </h2>
+            <p className="text-[11px] text-slate-400 mb-3">
+              地域猫活動や不妊・去勢手術への助成など、お住まいの自治体の支援制度を調べられます。都道府県を選ぶと、その都道府県の制度と、調査済みの市区町村の制度が表示されます。
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2 mb-3">
+              <select
+                value={subsidyPref}
+                onChange={(e) => { setSubsidyPref(e.target.value); setSubsidyCity(""); }}
+                className={`flex-1 px-3 py-2 rounded-xl border text-xs ${darkMode ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-200"}`}
+              >
+                <option value="">都道府県を選んでください</option>
+                {Array.from(new Set(SUBSIDY_DATA.map((d) => d.p))).map((p) => (
+                  <option key={p} value={p}>{p}</option>
+                ))}
+              </select>
+              <select
+                value={subsidyCity}
+                onChange={(e) => setSubsidyCity(e.target.value)}
+                disabled={!subsidyPref}
+                className={`flex-1 px-3 py-2 rounded-xl border text-xs ${darkMode ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-200"}`}
+              >
+                <option value="">都道府県の制度</option>
+                {Array.from(new Set(SUBSIDY_DATA.filter((d) => d.p === subsidyPref && d.c !== d.p).map((d) => d.c))).map((c) => (
+                  <option key={c} value={c}>{c}の制度</option>
+                ))}
+              </select>
+            </div>
+            {subsidyPref && (() => {
+              const target = subsidyCity || subsidyPref;
+              const programs = SUBSIDY_DATA.filter((d) => d.p === subsidyPref && d.c === target && d.n);
+              const prefPrograms = SUBSIDY_DATA.filter((d) => d.p === subsidyPref && d.c === subsidyPref && d.n);
+              if (programs.length === 0) {
+                return (
+                  <div className={`rounded-xl border p-3 ${darkMode ? "border-slate-700 bg-slate-800/50" : "border-slate-200 bg-slate-50"}`}>
+                    <p className="text-xs leading-relaxed">
+                      {target}の制度は、現在調査中です（まだ確認が取れていません）。制度は年度で変わることもありますので、お住まいの自治体のホームページでも確認してみてください。
+                    </p>
+                    {subsidyCity && prefPrograms.length > 0 && (
+                      <p className="text-xs leading-relaxed mt-2">
+                        なお、{subsidyPref}の制度が使える場合があります。
+                        <button type="button" onClick={() => setSubsidyCity("")} className="ml-1 underline font-semibold text-indigo-500">
+                          {subsidyPref}の制度を見る
+                        </button>
+                      </p>
+                    )}
+                  </div>
+                );
+              }
+              return (
+                <div className="space-y-3">
+                  {programs.map((d, i) => (
+                    <div key={i} className={`rounded-xl border p-3 ${darkMode ? "border-slate-700 bg-slate-800/50" : "border-slate-200 bg-slate-50"}`}>
+                      <p className="text-xs font-bold mb-1">{d.n}</p>
+                      {d.t && <p className="text-[11px] text-slate-400 mb-1">対象：{d.t}</p>}
+                      {d.s && <p className="text-xs leading-relaxed">{d.s}</p>}
+                      {d.d && <p className="text-[11px] text-slate-400 leading-relaxed mt-1">{d.d}</p>}
+                      {d.u && (
+                        <a href={d.u} target="_blank" rel="noopener noreferrer" className="inline-block mt-2 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold">
+                          自治体の公式ページで確認する
+                        </a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
+            <p className="text-[10px] text-slate-400 mt-3">
+              ※ 2026年12月時点の調査です。金額や条件は変わることがあります。詳しくは自治体の公式ページでご確認ください。調査済みでない市区町村については、各自治体のホームページでご確認ください。
+            </p>
+          </section>
+        )}
+
+        {isAdmin && userOrgId && (
+          <section className={`rounded-2xl p-6 border shadow-sm print:hidden ${darkMode ? "bg-slate-900 border-slate-800" : "bg-white border-slate-100"}`}>
+            <h2 className="text-base font-bold mb-2 flex items-center gap-2">
+              <QrCode className="w-5 h-5 text-indigo-500" />
+              LINE「管理人」連携コード
+            </h2>
+            <p className="text-[11px] text-slate-400 mb-3">
+              LINE公式アカウント「保護ねこ支援 RescuCat運営事務局」を友だち追加して、このコードをそのまま送ると、管理者として連携できます。連携すると、LINEから猫の登録・写真の追加・経費申請・メンバー管理などが使えます。
+            </p>
+            {lineInviteCode ? (
+              <div className="space-y-2">
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <code className={`flex-1 px-3 py-2 rounded-xl border text-sm font-bold tracking-widest text-center ${darkMode ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-200"}`}>
+                    {lineInviteCode}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={handleCopyLineInviteCode}
+                    className="px-3 py-2 rounded-xl bg-slate-500 hover:bg-slate-400 text-white text-xs font-bold flex items-center justify-center gap-1.5"
+                  >
+                    {lineInviteCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {lineInviteCopied ? "コピー済" : "コードをコピー"}
+                  </button>
+                </div>
+                <a
+                  href={`https://line.me/R/oaMessage/@863iueod/?${lineInviteCode}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold text-center"
+                >
+                  LINEで連携する（コード入力済みで開きます）
+                </a>
+                <p className="text-[10px] text-slate-400">
+                  ボタンを押すと「管理人」のトークがコード入力済みで開くので、そのまま送信ボタンを押してください。
+                </p>
+              </div>
+            ) : (
+              <p className="text-[11px] text-slate-400">コードを取得できませんでした。ログインし直してから、もう一度お試しください。</p>
+            )}
+            <p className="text-[10px] text-slate-400 mt-2">
+              ※ このコードは1回だけ使えます。連携が済んだら、他の人に教える必要はありません。
+            </p>
+          </section>
+        )}
+
+
         {userOrgId && (
           <section className={`rounded-2xl p-6 border shadow-sm print:hidden ${darkMode ? "bg-slate-900 border-slate-800" : "bg-white border-slate-100"}`}>
             <h2 className="text-base font-bold mb-4 flex items-center gap-2">
@@ -2882,6 +3691,7 @@ className="w-24 h-24 mx-auto"
                       placeholder="例: 仙台保護猫の会"
                       value={regOrgName}
                       onChange={(e) => handleOrgNameChange(e.target.value)}
+                      onBlur={handleOrgNameBlur}
                       className={`w-full px-3 py-2 rounded-xl border text-xs ${darkMode ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-200"}`}
                     />
                     {regOrgSlug && (
@@ -2971,6 +3781,9 @@ className="w-24 h-24 mx-auto"
                       パスワードを忘れた方はこちら
                     </button>
                   </div>
+                  <p className="text-[11px] leading-relaxed text-slate-400">
+                    ※ アカウント（メール・パスワード）は4サイト共通です。パスワード保存アプリでは、最初に登録したサイトの保存内容を選んで入力してください。
+                  </p>
                   <div className="flex justify-end gap-2 pt-2">
                     <button type="button" onClick={() => setShowLoginModal(false)} className="px-3 py-1.5 rounded-xl border text-xs font-semibold">
                       キャンセル
@@ -3018,7 +3831,7 @@ className="w-24 h-24 mx-auto"
         <footer className="pt-8 pb-4 text-center space-y-2">
           <div className="flex justify-center gap-2 flex-wrap">
             <a href="https://rescue-cat-app.pages.dev/" className={`px-3 py-1.5 rounded-full text-[11px] font-bold ${darkMode ? "bg-slate-800 text-slate-200 hover:bg-slate-700" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>🐾 RescuCat・支援金</a>
-            <a href="https://nekonote-support.pages.dev/" className={`px-3 py-1.5 rounded-full text-[11px] font-bold ${darkMode ? "bg-slate-800 text-slate-200 hover:bg-slate-700" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>📦 Nekonote・物資支援</a>
+            <a href="https://nyanbox-support.pages.dev/" className={`px-3 py-1.5 rounded-full text-[11px] font-bold ${darkMode ? "bg-slate-800 text-slate-200 hover:bg-slate-700" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>📦 にゃんボックス・物資支援</a>
             <span className={`px-3 py-1.5 rounded-full text-[11px] font-bold ${darkMode ? "bg-indigo-600 text-white" : "bg-indigo-100 text-indigo-700"}`}>📋 RescueOps（今ここ）</span>
             <a href="https://nyanstagram.pages.dev/" className={`px-3 py-1.5 rounded-full text-[11px] font-bold ${darkMode ? "bg-slate-800 text-slate-200 hover:bg-slate-700" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>🐱 にゃんスタグラム</a>
           </div>
