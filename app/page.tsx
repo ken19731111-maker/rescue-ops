@@ -987,8 +987,6 @@ export default function Home() {
   const [newShiftRole, setNewShiftRole] = useState(SHIFT_ROLES[0]);
   const [newShiftNote, setNewShiftNote] = useState("");
   const [buyKeyword, setBuyKeyword] = useState("");
-  const [lineInviteCode, setLineInviteCode] = useState("");
-  const [lineInviteCopied, setLineInviteCopied] = useState(false);
   const [subsidyPref, setSubsidyPref] = useState("");
   const [subsidyCity, setSubsidyCity] = useState("");
   const [shiftCalendarMonth, setShiftCalendarMonth] = useState(() => {
@@ -1005,13 +1003,10 @@ export default function Home() {
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [isSignUpMode, setIsSignUpMode] = useState(false);
 
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [regOrgName, setRegOrgName] = useState("");
   const [regOrgSlug, setRegOrgSlug] = useState("");
   const [isSlugManuallyEdited, setIsSlugManuallyEdited] = useState(false);
   const [regAdminName, setRegAdminName] = useState("");
-  const [loginLoading, setLoginLoading] = useState(false);
   const [showResetPasswordModal, setShowResetPasswordModal] = useState(false);
   const [legalKind, setLegalKind] = useState<"terms" | "privacy" | null>(null);
   const [newPassword, setNewPassword] = useState("");
@@ -1067,6 +1062,17 @@ export default function Home() {
     let isMounted = true;
 
     async function initApp() {
+      // 共通ログインページから戻ったときのハッシュトークンでセッション確立
+      // （パスワード再設定リンク type=recovery のときは既存の再設定モーダル処理に任せる）
+      if (window.location.hash.includes("access_token=") && !window.location.hash.includes("type=recovery")) {
+        const h = new URLSearchParams(window.location.hash.slice(1));
+        const accessToken = h.get("access_token");
+        const refreshToken = h.get("refresh_token");
+        if (accessToken && refreshToken) {
+          const { error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+          if (!error) window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+        }
+      }
       const params = new URLSearchParams(window.location.search);
       const slugParam = params.get("org");
 
@@ -1151,7 +1157,7 @@ export default function Home() {
               const pendingRaw = localStorage.getItem("rescueops_pending_reg");
               if (pendingRaw) pending = JSON.parse(pendingRaw);
             }
-            if (pending && pending.userId === sessionUser.id) {
+            if (pending && (!pending.userId || pending.userId === sessionUser.id)) {
               const result = await createOrgRegistration(
                 sessionUser.id,
                 pending.orgName,
@@ -1418,25 +1424,6 @@ export default function Home() {
     setTimeout(() => setCopiedLink(false), 2500);
   };
 
-  const fetchLineInviteCode = async () => {
-    if (!userOrgId || isDemoMode) return;
-    const { data } = await supabase.rpc("line_my_invite_code");
-    const res = data as { ok?: boolean; code?: string } | null;
-    if (res && res.ok && res.code) setLineInviteCode(res.code);
-  };
-
-  const handleCopyLineInviteCode = () => {
-    if (!lineInviteCode) return;
-    navigator.clipboard.writeText(lineInviteCode);
-    setLineInviteCopied(true);
-    setTimeout(() => setLineInviteCopied(false), 2500);
-  };
-
-  useEffect(() => {
-    fetchLineInviteCode();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userOrgId]);
-
   const handleReceiptImageChange = async (file: File | null) => {
     if (!file) return;
 
@@ -1663,20 +1650,16 @@ export default function Home() {
     fetchAnimals();
   };
 
+  // 共通ログインページ（5サイト共通）へ誘導
+  const goCommonLogin = () => {
+    window.location.href =
+      "https://nyanstagram.pages.dev/login.html?back=" +
+      encodeURIComponent("https://rescue-ops.netlify.app/");
+  };
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoginLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) {
-      alert("ログイン失敗: " + error.message);
-    } else {
-      if (isDemoMode) exitDemoMode();
-      setEmail("");
-      setPassword("");
-      setShowLoginModal(false);
-      window.location.reload();
-    }
-    setLoginLoading(false);
+    goCommonLogin();
   };
 
   // 団体・プロフィール・管理者名簿の作成（要ログイン状態で実行する）
@@ -1752,99 +1735,23 @@ export default function Home() {
       alert("団体名と管理者名を入力してください。");
       return;
     }
-
-    setLoginLoading(true);
-
-    const { data: authData, error: authError } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        emailRedirectTo: window.location.origin + "/",
-        data: {
-          pending_org_name: regOrgName.trim(),
-          pending_org_slug: regOrgSlug || "",
-          pending_admin_name: regAdminName.trim(),
-        },
-      },
-    });
-    if (authError || !authData.user) {
-      alert("アカウント作成失敗 (Auth): " + (authError?.message || "不明なエラー"));
-      setLoginLoading(false);
-      return;
-    }
-
-    const newUser = authData.user;
-    // セッションが無い場合はメール確認待ち。この状態では団体作成がRLSで弾かれるため、
-    // 登録情報を端末に保存し、確認後の初回ログイン時に initApp 側で作成を完了させる
-    const needsEmailConfirm = !authData.session;
-
-    if (needsEmailConfirm) {
-      try {
-        localStorage.setItem(
-          "rescueops_pending_reg",
-          JSON.stringify({
-            userId: newUser.id,
-            orgName: regOrgName.trim(),
-            slug: regOrgSlug || "",
-            adminName: regAdminName.trim(),
-            email: email.trim(),
-          })
-        );
-      } catch {
-        /* localStorage が使えない環境では次回ログイン時の手動復旧が必要 */
-      }
-      alert(
-        "🎉 アカウントを作成しました！\n\n確認メールを送信しました。同じ端末・ブラウザでメール内のリンクを開き、ログインすると団体登録が完了します。"
+    // 団体登録の内容を端末に保存し、アカウント作成は共通ログインページで行う。
+    // 共通ページから戻ってログインした初回に initApp 側で団体作成を完了させる。
+    try {
+      localStorage.setItem(
+        "rescueops_pending_reg",
+        JSON.stringify({
+          userId: null,
+          orgName: regOrgName.trim(),
+          slug: regOrgSlug || "",
+          adminName: regAdminName.trim(),
+          email: "",
+        })
       );
-      setEmail("");
-      setPassword("");
-      setRegOrgName("");
-      setRegOrgSlug("");
-      setRegAdminName("");
-      setIsSignUpMode(false);
-      setShowLoginModal(false);
-      setLoginLoading(false);
-      return;
+    } catch {
+      /* localStorage が使えない環境では共通ページ登録後に手動復旧が必要 */
     }
-
-    const result = await createOrgRegistration(
-      newUser.id,
-      regOrgName.trim(),
-      regOrgSlug || "",
-      regAdminName.trim(),
-      email.trim()
-    );
-    if (!result.ok) {
-      alert(result.message);
-      setLoginLoading(false);
-      return;
-    }
-
-    alert("🎉 団体の登録とアカウント作成が完了しました！");
-    setEmail("");
-    setPassword("");
-    setRegOrgName("");
-    setRegOrgSlug("");
-    setRegAdminName("");
-    setIsSignUpMode(false);
-    setShowLoginModal(false);
-    setLoginLoading(false);
-    window.location.reload();
-  };
-
-  const handleForgotPassword = async () => {
-    if (!email.trim()) {
-      alert("先にメールアドレスを入力してください。");
-      return;
-    }
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: window.location.origin + "/",
-    });
-    if (error) {
-      alert("リセットメール送信失敗: " + error.message);
-    } else {
-      alert("パスワード再設定用のメールを送信しました。メール内のリンクから新しいパスワードを設定してください。");
-    }
+    goCommonLogin();
   };
 
   const handleResetPassword = async (e: React.FormEvent) => {
@@ -3121,50 +3028,6 @@ className="w-24 h-24 mx-auto"
           </section>
         )}
 
-        {isAdmin && userOrgId && (
-          <section className={`rounded-2xl p-6 border shadow-sm print:hidden ${darkMode ? "bg-slate-900 border-slate-800" : "bg-white border-slate-100"}`}>
-            <h2 className="text-base font-bold mb-2 flex items-center gap-2">
-              <QrCode className="w-5 h-5 text-indigo-500" />
-              LINE「管理人」連携コード
-            </h2>
-            <p className="text-[11px] text-slate-400 mb-3">
-              LINE公式アカウント「保護ねこ支援 RescuCat運営事務局」を友だち追加して、このコードをそのまま送ると、管理者として連携できます。連携すると、LINEから猫の登録・写真の追加・経費申請・メンバー管理などが使えます。
-            </p>
-            {lineInviteCode ? (
-              <div className="space-y-2">
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <code className={`flex-1 px-3 py-2 rounded-xl border text-sm font-bold tracking-widest text-center ${darkMode ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-200"}`}>
-                    {lineInviteCode}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={handleCopyLineInviteCode}
-                    className="px-3 py-2 rounded-xl bg-slate-500 hover:bg-slate-400 text-white text-xs font-bold flex items-center justify-center gap-1.5"
-                  >
-                    {lineInviteCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    {lineInviteCopied ? "コピー済" : "コードをコピー"}
-                  </button>
-                </div>
-                <a
-                  href={`https://line.me/R/oaMessage/@863iueod/?${lineInviteCode}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="block px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold text-center"
-                >
-                  LINEで連携する（コード入力済みで開きます）
-                </a>
-                <p className="text-[10px] text-slate-400">
-                  ボタンを押すと「管理人」のトークがコード入力済みで開くので、そのまま送信ボタンを押してください。
-                </p>
-              </div>
-            ) : (
-              <p className="text-[11px] text-slate-400">コードを取得できませんでした。ログインし直してから、もう一度お試しください。</p>
-            )}
-            <p className="text-[10px] text-slate-400 mt-2">
-              ※ このコードは1回だけ使えます。連携が済んだら、他の人に教える必要はありません。
-            </p>
-          </section>
-        )}
 
 
         {userOrgId && (
@@ -3682,7 +3545,7 @@ className="w-24 h-24 mx-auto"
 
               {isSignUpMode ? (
                 <form onSubmit={handleSignUp} className="space-y-3">
-                  <p className="text-[11px] text-slate-400">団体名を入力して登録すると、自動で専用アカウントが作成されます。</p>
+                  <p className="text-[11px] text-slate-400">団体名と管理者名を入力すると、共通ログインページへ移動します。そこでアカウント登録（メール・パスワード）を行うと、こちらに戻って団体登録が完了します。</p>
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-400 mb-1">団体名（必須）</label>
                     <input
@@ -3711,85 +3574,26 @@ className="w-24 h-24 mx-auto"
                       className={`w-full px-3 py-2 rounded-xl border text-xs ${darkMode ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-200"}`}
                     />
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">メールアドレス（必須）</label>
-                    <input
-                      type="email"
-                      required
-                      name="email"
-                      autoComplete="email"
-                      placeholder="admin@example.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className={`w-full px-3 py-2 rounded-xl border text-xs ${darkMode ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-200"}`}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">パスワード（6文字以上）</label>
-                    <input
-                      type="password"
-                      required
-                      name="password"
-                      autoComplete="new-password"
-                      placeholder="6文字以上"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className={`w-full px-3 py-2 rounded-xl border text-xs ${darkMode ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-200"}`}
-                    />
-                  </div>
                   <div className="flex justify-end gap-2 pt-2">
                     <button type="button" onClick={() => setShowLoginModal(false)} className="px-3 py-1.5 rounded-xl border text-xs font-semibold">
                       キャンセル
                     </button>
-                    <button type="submit" disabled={loginLoading} className="px-4 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold">
-                      {loginLoading ? "登録中..." : "団体とアカウントを作成"}
+                    <button type="submit" className="px-4 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold">
+                      共通ページでアカウント登録へ
                     </button>
                   </div>
                 </form>
               ) : (
                 <form onSubmit={handleLogin} className="space-y-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">メールアドレス</label>
-                    <input
-                      type="email"
-                      required
-                      name="email"
-                      autoComplete="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className={`w-full px-3 py-2 rounded-xl border text-xs ${darkMode ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-200"}`}
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">パスワード</label>
-                    <input
-                      type="password"
-                      required
-                      name="password"
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className={`w-full px-3 py-2 rounded-xl border text-xs ${darkMode ? "bg-slate-800 border-slate-700 text-white" : "bg-slate-50 border-slate-200"}`}
-                    />
-                  </div>
-                  <div className="text-right">
-                    <button
-                      type="button"
-                      onClick={handleForgotPassword}
-                      className="text-[11px] font-semibold text-indigo-400 hover:underline"
-                    >
-                      パスワードを忘れた方はこちら
-                    </button>
-                  </div>
                   <p className="text-[11px] leading-relaxed text-slate-400">
-                    ※ アカウント（メール・パスワード）は4サイト共通です。パスワード保存アプリでは、最初に登録したサイトの保存内容を選んで入力してください。
+                    ログインが共通ページになりました。パスワードは今まで通りです。
                   </p>
                   <div className="flex justify-end gap-2 pt-2">
                     <button type="button" onClick={() => setShowLoginModal(false)} className="px-3 py-1.5 rounded-xl border text-xs font-semibold">
                       キャンセル
                     </button>
-                    <button type="submit" disabled={loginLoading} className="px-4 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold">
-                      {loginLoading ? "ログイン中..." : "ログイン"}
+                    <button type="submit" className="px-4 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-semibold">
+                      共通ページでログイン
                     </button>
                   </div>
                 </form>
@@ -3834,6 +3638,7 @@ className="w-24 h-24 mx-auto"
             <a href="https://nyanbox-support.pages.dev/" className={`px-3 py-1.5 rounded-full text-[11px] font-bold ${darkMode ? "bg-slate-800 text-slate-200 hover:bg-slate-700" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>📦 にゃんボックス・物資支援</a>
             <span className={`px-3 py-1.5 rounded-full text-[11px] font-bold ${darkMode ? "bg-indigo-600 text-white" : "bg-indigo-100 text-indigo-700"}`}>📋 RescueOps（今ここ）</span>
             <a href="https://nyanstagram.pages.dev/" className={`px-3 py-1.5 rounded-full text-[11px] font-bold ${darkMode ? "bg-slate-800 text-slate-200 hover:bg-slate-700" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>🐱 にゃんスタグラム</a>
+            <a href="https://joutokai-calendar.pages.dev/" className={`px-3 py-1.5 rounded-full text-[11px] font-bold ${darkMode ? "bg-slate-800 text-slate-200 hover:bg-slate-700" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>📅 譲渡会カレンダー</a>
           </div>
           <div className="flex justify-center gap-4 text-[11px]">
             <button type="button" onClick={() => setLegalKind("terms")} className="underline text-slate-400 hover:text-indigo-500">利用規約</button>
