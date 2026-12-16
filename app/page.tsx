@@ -996,7 +996,7 @@ function FaqConcierge() {
               </div>
             ))}
           </div>
-          <div style={{ padding: "10px 14px", borderTop: "1px solid #f5f5f4", fontSize: 12.5, color: "#78716c", lineHeight: 1.6 }}>答えが見つからないときは、運営へ<a href="mailto:ken.c.1173.surf@gmail.com">メール</a>か、<a href="https://line.me/R/ti/p/%40863iueod" target="_blank" rel="noopener noreferrer">LINE公式「管理人」</a>へどうぞ。</div>
+          <div style={{ padding: "10px 14px", borderTop: "1px solid #f5f5f4", fontSize: 12.5, color: "#78716c", lineHeight: 1.6 }}>答えが見つからないときは、運営へ<a href="mailto:ken.c.1173.surf@gmail.com" style={{ color: "#1d4ed8", textDecoration: "underline", fontWeight: "bold" }}>メール</a>か、<a href="https://line.me/R/ti/p/%40863iueod" target="_blank" rel="noopener noreferrer" style={{ color: "#1d4ed8", textDecoration: "underline", fontWeight: "bold" }}>LINE公式「管理人」</a>へどうぞ。</div>
         </div>
       )}
     </>
