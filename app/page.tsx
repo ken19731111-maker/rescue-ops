@@ -947,6 +947,62 @@ const LEGAL_PRIVACY = `保護ねこ支援 RescuCat 運営事務局（以下「�
 保護ねこ支援 RescuCat 運営事務局
 メール：ken.c.1173.surf@gmail.com`;
 
+
+// 困ったボタン FAQ (2026-12-16, AIなし・外部通信なし)
+const FAQ_ITEMS: [string, string][] = [
+  ["RescueOpsって何？", "保護猫団体の運営管理ツールです。団体・猫の登録、活動・収支の記録、ボランティア名簿、当番表、補助金情報などをまとめて管理できます。ここで登録した猫は、にゃんスタグラムやRescuCatにもつながります。"],
+  ["まず試してみたい（デモ）", "「🎮 デモ体験」から、登録なしで自由にお試しいただけます。入力した内容は保存されず、ページを閉じるか「デモ終了」でリセットされます。"],
+  ["団体として登録したい", "「管理者ログイン / 団体登録」→「新規団体登録」で団体名と管理者名を入力すると、共通ログインページへ移動します。そこでメール・パスワードでアカウント登録（確認メールを開く）を行うと、こちらに戻って団体登録が完了します。同じブラウザで続けてください。"],
+  ["ログイン・パスワードについて", "ログインは5サイト共通ページです。パスワードは今まで通りで、変更・再設定すると全サイトで変わります。忘れたときは共通ログインページのパスワード再設定からどうぞ。"],
+  ["ボランティアさんは登録が必要？", "不要です。団体ごとに共有URL（?org=団体ID）が発行されるので、そのURLをボランティアさんに共有してください。ログインなしで当番表などが見られます。URLは団体外に公開しないでください。"],
+  ["猫を登録したい・直したい", "管理者でログイン後、動物の登録フォームから名前・性別・年齢・状態などを入力します。公開設定にした猫は、にゃんスタグラムやRescuCatの紹介につながります。写真や詳しい情報の編集はRescuCatの管理画面でもできます。"],
+  ["当番表（シフト）の使い方", "カレンダーの日付を押すとその日の当番が見られます。当番の追加・変更・削除は団体管理者が行います（登録フォームの日付にも自動で入ります）。"],
+  ["活動・収支の記録は？", "活動ログに、寄付・支出・活動内容を記録できます。金額や項目は、領収書・レシートを確認しながら入力してください。"],
+  ["補助金の情報はどこ？", "補助金パネルで、都道府県・市区町村を選ぶと、その地域の制度（対象・金額・条件）の概要が見られます。申請前に、必ず自治体の公式情報で最新条件を確認してください。"],
+  ["LINE連携・LINEの「管理人」とは？", "共通ログインページでログインすると連携コードが表示されます。「LINE連携（LINEで送る）」ボタンでLINEを開いてそのまま送信すると連携完了です（コードは30分有効・1回だけ）。連携後は、登録や投稿の入力をLINEで手伝ってもらえ、里親応募の通知もLINEに届きます。"],
+  ["里親応募が来たらどう分かる？", "LINE連携済みの団体には、応募があったときにLINEで通知が届きます。連携していないと通知が届かないので、団体登録のときにLINE連携まで済ませるのがおすすめです。"],
+  ["物資支援・支援金はどこで受ける？", "物資はにゃんボックス、支援金（推し活）はRescuCatが入口です。RescueOpsで登録した団体・猫の情報が、それぞれのサイトにつながります。ページ下部のリンクから移動できます。"],
+  ["譲渡会を載せたい", "譲渡会カレンダーに掲載できます。登録団体は写真付きで、確認なしで公開できます。ページ下部のリンクからどうぞ。"],
+  ["他のサイトは何があるの？", "RescuCat（支援金・里親）、にゃんボックス（物資）、にゃんスタグラム（投稿の入口）、譲渡会カレンダー（譲渡会の日程）、そしてここRescueOps（団体・猫の登録管理）です。ログインは全部共通です。"],
+  ["困ったときの連絡先", "答えが見つからないときは、運営へメール（ken.c.1173.surf@gmail.com）か、LINE公式「管理人」へどうぞ。"],
+];
+function FaqConcierge() {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [openIdx, setOpenIdx] = useState<number | null>(null);
+  const items = FAQ_ITEMS.map((item, i) => ({ item, i })).filter(({ item }) => !query || (item[0] + item[1]).includes(query));
+  return (
+    <>
+      <button type="button" aria-label="困ったときの案内" onClick={() => setOpen(!open)}
+        style={{ position: "fixed", right: 14, bottom: 14, zIndex: 9999, display: "flex", alignItems: "center", gap: 6, background: "#f59e0b", color: "#fff", border: "none", borderRadius: 999, padding: "8px 14px 8px 8px", fontWeight: 800, fontSize: 14, boxShadow: "0 4px 14px rgba(0,0,0,.25)", cursor: "pointer" }}>
+        <span style={{ fontSize: 26, lineHeight: 1, background: "#fff", borderRadius: "50%", width: 38, height: 38, display: "flex", alignItems: "center", justifyContent: "center" }}>🐱</span>困った？
+      </button>
+      {open && (
+        <div role="dialog" aria-label="よくある質問"
+          style={{ position: "fixed", right: 12, bottom: 76, zIndex: 9999, width: "min(92vw,360px)", maxHeight: "72vh", background: "#fff", borderRadius: 18, boxShadow: "0 10px 32px rgba(0,0,0,.28)", display: "flex", flexDirection: "column", overflow: "hidden", fontFamily: "sans-serif" }}>
+          <div style={{ background: "#fff7ed", padding: "12px 14px", fontWeight: 800, color: "#9a3412", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span>🐱 にゃんコンシェルジュ</span>
+            <button type="button" onClick={() => setOpen(false)} style={{ border: "none", background: "none", fontSize: 18, cursor: "pointer" }}>✕</button>
+          </div>
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value.trim())} placeholder="キーワードで探す（例：ログイン）"
+            style={{ margin: "10px 12px 4px", padding: "9px 12px", border: "1px solid #e7e5e4", borderRadius: 999, fontSize: 14, width: "calc(100% - 24px)", boxSizing: "border-box" }} />
+          <div style={{ overflowY: "auto", padding: "8px 12px 14px" }}>
+            {items.length === 0 && <p style={{ fontSize: 13, color: "#78716c", padding: "8px 2px" }}>見つかりませんでした。別の言葉で探すか、下の連絡先へどうぞ。</p>}
+            {items.map(({ item, i }) => (
+              <div key={i}>
+                <button type="button" onClick={() => setOpenIdx(openIdx === i ? null : i)}
+                  style={{ display: "block", width: "100%", textAlign: "left", background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: 12, padding: "10px 12px", margin: "6px 0", fontSize: 14, fontWeight: 700, color: "#44403c", cursor: "pointer" }}>Q. {item[0]}</button>
+                {openIdx === i && <div style={{ background: "#fafaf9", borderRadius: 12, padding: "10px 12px", margin: "0 0 8px", fontSize: 13.5, lineHeight: 1.7, color: "#44403c" }}>{item[1]}</div>}
+              </div>
+            ))}
+          </div>
+          <div style={{ padding: "10px 14px", borderTop: "1px solid #f5f5f4", fontSize: 12.5, color: "#78716c", lineHeight: 1.6 }}>答えが見つからないときは、運営へメール（ken.c.1173.surf@gmail.com）か、LINE公式「管理人」へどうぞ。</div>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function Home() {
   const [logs, setLogs] = useState<ActivityLog[]>([]);
   const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
@@ -3632,6 +3688,7 @@ className="w-24 h-24 mx-auto"
           </div>
         )}
 
+        <FaqConcierge />
         <footer className="pt-8 pb-4 text-center space-y-2">
           <div className="flex justify-center gap-2 flex-wrap">
             <a href="https://rescue-cat-app.pages.dev/" className={`px-3 py-1.5 rounded-full text-[11px] font-bold ${darkMode ? "bg-slate-800 text-slate-200 hover:bg-slate-700" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}>🐾 RescuCat・支援金</a>
