@@ -24,7 +24,9 @@ export const metadata: Metadata = {
     description: "保護猫団体・ボランティアの猫情報と譲渡進捗を無料で一元管理。",
     type: "website",
     url: "https://rescue-ops.netlify.app/",
+    images: [{ url: "https://rescue-ops.netlify.app/og-image.png", width: 1200, height: 630 }],
   },
+  twitter: { card: "summary_large_image", images: ["https://rescue-ops.netlify.app/og-image.png"] },
 };
 
 export const viewport: Viewport = {
